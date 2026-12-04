@@ -223,23 +223,16 @@ class MessageSender:
 
         图片、图文、视频和动态媒体都改为发送本地静态占位图，避免把
         ``此项媒体下载失败`` 作为单独文字消息发出。音频和文件没有合适的
-        图片替代形式，仍沿用原有文字提示。关闭失败提示开关时，保持原有的
-        静默跳过行为。
+        图片替代形式也统一发送媒体失败占位图。只有大小或时长超过配置上限
+        属于有意跳过，不走该占位图流程。
         """
-        if not getattr(self.cfg, "show_download_fail_tip", True):
+        fallback_path = Path(
+            getattr(self.cfg, "error_media_path", self._ERROR_MEDIA_PATH)
+        )
+        if fallback_path.is_file():
+            segments.append(self._image_from_path(fallback_path))
             return
-
-        if isinstance(
-            content,
-            (ImageContent, GraphicsContent, VideoContent, DynamicContent),
-        ):
-            fallback_path = Path(
-                getattr(self.cfg, "error_media_path", self._ERROR_MEDIA_PATH)
-            )
-            if fallback_path.is_file():
-                segments.append(self._image_from_path(fallback_path))
-                return
-            logger.error(f"媒体下载失败占位图不存在，回退文字提示: {fallback_path}")
+        logger.error(f"媒体下载失败占位图不存在，回退文字提示: {fallback_path}")
 
         segments.append(Plain("此项媒体下载失败"))
 
@@ -353,9 +346,16 @@ class MessageSender:
 
             try:
                 path: Path = await cont.get_path()
-            except (DownloadLimitException, ZeroSizeException):
+            except DownloadLimitException:
                 continue
             except DownloadException:
+                self._append_download_failure_fallback(segs, cont)
+                continue
+            except Exception as exc:
+                logger.error(
+                    f"媒体读取失败，使用占位图: {type(exc).__name__}: "
+                    f"{_safe_log_error(exc)}"
+                )
                 self._append_download_failure_fallback(segs, cont)
                 continue
 
@@ -384,6 +384,13 @@ class MessageSender:
                     segs.append(Plain(message))
                 continue
             except DownloadException:
+                self._append_download_failure_fallback(segs, cont)
+                continue
+            except Exception as exc:
+                logger.error(
+                    f"媒体读取失败，使用占位图: {type(exc).__name__}: "
+                    f"{_safe_log_error(exc)}"
+                )
                 self._append_download_failure_fallback(segs, cont)
                 continue
 

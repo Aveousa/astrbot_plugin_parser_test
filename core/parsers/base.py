@@ -30,7 +30,7 @@ from ..data import (
     VideoContent,
 )
 from ..download import Downloader
-from ..exception import ParseException, RedirectException
+from ..exception import DownloadLimitException, ParseException, RedirectException
 
 T = TypeVar("T", bound="BaseParser")
 HandlerFunc = Callable[[T, Match[str]], Coroutine[Any, Any, ParseResult]]
@@ -232,6 +232,10 @@ class BaseParser:
         try:
             return await self._handlers[keyword](self, searched)
         except asyncio.CancelledError:
+            raise
+        except DownloadLimitException:
+            # Exceeding a user-configured media size/duration limit is an
+            # intentional skip, not a broken or unavailable work.
             raise
         except Exception as exc:
             # The link was recognized, but the platform could no longer

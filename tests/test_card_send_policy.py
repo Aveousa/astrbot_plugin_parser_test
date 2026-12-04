@@ -20,7 +20,7 @@ from core.data import (
     SendGroup,
     VideoContent,
 )
-from core.exception import DownloadException
+from core.exception import DownloadException, SizeLimitException, ZeroSizeException
 
 
 @pytest.fixture
@@ -1645,3 +1645,55 @@ def test_failed_visual_media_uses_local_error_placeholder(
     assert len(segments) == 1
     assert segments[0].__class__.__name__ == "Image"
     assert segments[0].path == str(error_media)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ZeroSizeException(), RuntimeError("unexpected media failure")],
+)
+def test_non_limit_media_failure_always_uses_error_placeholder(
+    sender_module,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    failure,
+):
+    error_media = tmp_path / "error_media.png"
+    error_media.write_bytes(b"placeholder")
+    monkeypatch.setattr(sender_module.MessageSender, "_ERROR_MEDIA_PATH", error_media)
+
+    async def build_segments():
+        async def failed_download():
+            raise failure
+
+        content = VideoContent(asyncio.create_task(failed_download()))
+        result = ParseResult(platform=Platform("douyin", "Douyin"), contents=[content])
+        sender = sender_module.MessageSender(
+            _card_config(show_download_fail_tip=False), _Renderer()
+        )
+        return await sender._build_segments(result, sender._build_send_plan(result))
+
+    segments = asyncio.run(build_segments())
+    assert len(segments) == 1
+    assert segments[0].path == str(error_media)
+
+
+def test_configured_media_limit_does_not_use_error_placeholder(
+    sender_module,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    error_media = tmp_path / "error_media.png"
+    error_media.write_bytes(b"placeholder")
+    monkeypatch.setattr(sender_module.MessageSender, "_ERROR_MEDIA_PATH", error_media)
+
+    async def build_segments():
+        async def failed_download():
+            raise SizeLimitException()
+
+        content = VideoContent(asyncio.create_task(failed_download()))
+        result = ParseResult(platform=Platform("douyin", "Douyin"), contents=[content])
+        sender = sender_module.MessageSender(_card_config(), _Renderer())
+        return await sender._build_segments(result, sender._build_send_plan(result))
+
+    segments = asyncio.run(build_segments())
+    assert all(getattr(segment, "path", None) != str(error_media) for segment in segments)

@@ -147,8 +147,8 @@
     "default": "APPLE"
   },
   "show_download_fail_tip": {
-    "description": "下载失败时发送占位提示",
-    "hint": "图片和视频会发送 error_media.png；关闭后不发送下载失败提示",
+    "description": "媒体超过限制时发送文字提示",
+    "hint": "仅控制媒体超过大小或时长上限时的文字提示；其他解析或媒体读取失败始终发送媒体失败占位图。",
     "type": "bool",
     "default": true
   },
