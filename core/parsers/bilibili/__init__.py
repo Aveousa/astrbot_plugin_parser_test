@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from re import Match
 from typing import ClassVar
 
@@ -148,7 +149,30 @@ class BilibiliParser(BaseParser):
 
         video = await self._get_video(bvid=bvid, avid=avid)
         # 转换为 msgspec struct
-        video_info = convert(await video.get_info(), VideoInfo)
+        try:
+            video_info = convert(await video.get_info(), VideoInfo)
+        except Exception as exc:
+            response_code = getattr(exc, "code", None)
+            response_data = getattr(exc, "raw_data", None)
+            if response_data is None:
+                response_data = getattr(exc, "data", None)
+            if response_code is None and isinstance(response_data, dict):
+                response_code = response_data.get("code")
+            if response_code is None:
+                response_code = getattr(exc, "status", None)
+            if response_code != 62002 and "62002" not in str(exc):
+                raise
+
+            placeholder = (
+                Path(__file__).resolve().parents[2]
+                / "resources"
+                / "error_media.png"
+            )
+            return self.result(
+                title="Bilibili",
+                contents=[ImageContent(placeholder)],
+                extra={"skip_card": True},
+            )
         # 获取简介
         description = (video_info.desc or "").strip()
         text = f"简介: {description}" if description and description not in {"-", "—", "–"} else None

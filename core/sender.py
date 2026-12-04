@@ -316,7 +316,7 @@ class MessageSender:
         该步骤始终先于媒体发送执行；媒体是否折叠仅由 SendGroup 和媒体数量
         决定，卡片不会被折叠进媒体转发节点。
         """
-        if not self._card_enabled():
+        if not self._card_enabled() or result.extra.get("skip_card") is True:
             return False
 
         if image_path := await self._render_card_safely(result):
@@ -1248,7 +1248,7 @@ class MessageSender:
             # Render it now, but defer sending until all result contents have
             # been collected so a video/image/card combination becomes one
             # forward message instead of several standalone messages.
-            if self._card_enabled():
+            if self._card_enabled() and result.extra.get("skip_card") is not True:
                 card_path = await self._render_card_safely(result)
             card_sent = False
         else:
