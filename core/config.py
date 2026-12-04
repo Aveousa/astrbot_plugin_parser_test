@@ -307,6 +307,8 @@ class PluginConfig(ConfigNode):
     lyrics_card_template: str
     card_custom_font: list[str]
     custom_logo: list[str]
+    error_media_image: list[str]
+    error_preview_image: list[str]
     card_dynamic_color: bool
     lyrics_show_release_time: bool
     emoji_style: str
@@ -358,6 +360,8 @@ class PluginConfig(ConfigNode):
             "lyrics_card_template": "lyrics_card",
             "card_custom_font": [],
             "custom_logo": [],
+            "error_media_image": [],
+            "error_preview_image": [],
             "card_dynamic_color": False,
             "lyrics_show_release_time": True,
             "emoji_style": "APPLE",
@@ -455,6 +459,45 @@ class PluginConfig(ConfigNode):
         self._migrate_parser_template()
 
         self.parser = ParserConfig(self.parsers_template)
+
+    @property
+    def error_media_path(self) -> Path:
+        return self._uploaded_image_path("error_media_image", "error_media.png")
+
+    @property
+    def error_preview_path(self) -> Path:
+        return self._uploaded_image_path("error_preview_image", "error_preview.png")
+
+    def _uploaded_image_path(self, field: str, fallback_name: str) -> Path:
+        fallback = Path(__file__).parent / "resources" / fallback_name
+        configured = getattr(self, field, [])
+        candidates = [configured] if isinstance(configured, str) else configured
+        if not isinstance(candidates, (list, tuple)):
+            return fallback
+        try:
+            root = Path(self.data_dir).resolve()
+        except (OSError, TypeError, ValueError):
+            return fallback
+        for value in reversed(candidates):
+            if not isinstance(value, str):
+                continue
+            parts = value.strip().replace("\\", "/").split("/")
+            if len(parts) != 3 or parts[:2] != ["files", field] or any(
+                part in {"", ".", ".."} for part in parts
+            ):
+                continue
+            try:
+                path = (root / Path(*parts)).resolve()
+                path.relative_to(root)
+                if (
+                    path.suffix.lower() == ".png"
+                    and path.is_file()
+                    and path.stat().st_size
+                ):
+                    return path
+            except (OSError, RuntimeError, ValueError):
+                continue
+        return fallback
 
     @property
     def logo_path(self) -> Path:

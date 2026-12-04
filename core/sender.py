@@ -233,7 +233,9 @@ class MessageSender:
             content,
             (ImageContent, GraphicsContent, VideoContent, DynamicContent),
         ):
-            fallback_path = self._ERROR_MEDIA_PATH
+            fallback_path = Path(
+                getattr(self.cfg, "error_media_path", self._ERROR_MEDIA_PATH)
+            )
             if fallback_path.is_file():
                 segments.append(self._image_from_path(fallback_path))
                 return

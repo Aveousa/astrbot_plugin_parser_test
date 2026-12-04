@@ -84,6 +84,10 @@ def test_configuration_exposes_single_card_switch_and_template_selector():
     assert schema["custom_logo"]["type"] == "file"
     assert schema["custom_logo"]["file_types"] == ["png"]
     assert schema["custom_logo"]["default"] == []
+    for field in ("error_media_image", "error_preview_image"):
+        assert schema[field]["type"] == "file"
+        assert schema[field]["file_types"] == ["png"]
+        assert schema[field]["default"] == []
     assert schema["card_dynamic_color"]["default"] is False
     assert schema["card_dynamic_color"]["type"] == "bool"
     assert schema["lyrics_show_release_time"]["default"] is True

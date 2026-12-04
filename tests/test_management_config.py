@@ -255,6 +255,28 @@ def test_valid_logo_upload_and_restore_preserve_old_resource(tmp_path):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("field", ["error_media_image", "error_preview_image"])
+def test_error_placeholder_upload_and_restore(tmp_path, field):
+    async def run():
+        cfg = configuration(tmp_path)
+        service = ManagementConfigService(cfg, AppleMusicBackend(cfg))
+        result = await service.upload("admin", field, "custom.png", png())
+        path = tmp_path / getattr(cfg, field)[0]
+        assert path.is_file()
+        assert result["configuration"]["global_values"][field] == [path.name]
+        selected_name = (
+            "error_media_path"
+            if field == "error_media_image"
+            else "error_preview_path"
+        )
+        selected = getattr(cfg, selected_name)
+        assert selected == path
+        await service.upload("admin", field, clear=True)
+        assert getattr(cfg, field) == [] and path.is_file()
+        assert selected != getattr(cfg, selected_name)
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("field,name,data", [
     ("custom_logo", "logo.png", "not-base64"), ("custom_logo", "logo.jpg", "YQ=="),
     ("card_custom_font", "font.ttf", "YQ=="), ("card_custom_font", "font.woff2", "d09GMg=="),

@@ -877,6 +877,27 @@ def test_video_without_cover_uses_error_placeholder(renderer_module, tmp_path: P
     assert context["card"]["contents"][0]["uri"] == error_cover.resolve().as_uri()
 
 
+def test_custom_error_preview_is_used(renderer_module, tmp_path: Path, monkeypatch):
+    config = _Config(tmp_path)
+    error_cover = tmp_path / "custom-error-preview.png"
+    error_cover.write_bytes(b"error")
+    config.error_preview_path = error_cover
+    renderer = renderer_module.Renderer(config)
+    renderer._emoji_source = None
+    monkeypatch.setattr(renderer_module.Renderer, "_RESOURCES_DIR", tmp_path)
+
+    video = tmp_path / "video.mp4"
+    video.write_bytes(b"video")
+    result = ParseResult(
+        platform=Platform("bilibili", "Bilibili"),
+        title="custom placeholder",
+        contents=[VideoContent(video, cover=None)],
+    )
+
+    context = asyncio.run(renderer._result_context(result))
+    assert context["card"]["contents"][0]["uri"] == error_cover.resolve().as_uri()
+
+
 def test_video_with_failed_cover_uses_error_placeholder(
     renderer_module, tmp_path: Path, monkeypatch
 ):

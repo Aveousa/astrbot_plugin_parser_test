@@ -31,6 +31,7 @@ GLOBAL_GROUPS = {
     "消息发送": ("audio_to_file", "forward_threshold", "compact_forward_non_audio"),
     "卡片与外观": (
         "card_enabled", "card_template", "card_custom_template", "card_custom_font", "custom_logo",
+        "error_media_image", "error_preview_image",
         "card_dynamic_color", "lyrics_show_release_time", "lyrics_card_template", "emoji_style",
     ),
     "网络与下载": ("show_download_fail_tip", "download_timeout", "download_retry_times", "common_timeout", "proxy"),
@@ -39,7 +40,12 @@ GLOBAL_GROUPS = {
 WRAPPER_FIELDS = frozenset({
     "backend_enabled", "wrapper_url", "wrapper_decrypt_host", "wrapper_decrypt_port", "gamdl_python",
 })
-ASSET_LIMITS = {"card_custom_font": 20 * 1024 * 1024, "custom_logo": 2 * 1024 * 1024}
+ASSET_LIMITS = {
+    "card_custom_font": 20 * 1024 * 1024,
+    "custom_logo": 2 * 1024 * 1024,
+    "error_media_image": 5 * 1024 * 1024,
+    "error_preview_image": 5 * 1024 * 1024,
+}
 
 
 class ManagementConfigService:
@@ -317,7 +323,7 @@ class ManagementConfigService:
 
     @staticmethod
     def _validate_asset(field, suffix, payload):
-        if field == "custom_logo":
+        if field in {"custom_logo", "error_media_image", "error_preview_image"}:
             with Image.open(io.BytesIO(payload)) as image:
                 if image.format != "PNG" or image.width * image.height > 4096 * 4096:
                     raise ValueError("Invalid PNG")

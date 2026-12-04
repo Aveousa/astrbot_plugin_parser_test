@@ -932,14 +932,13 @@ class Renderer:
             "shadow": f"rgba({base[0]}, {base[1]}, {base[2]}, 0.22)",
         }
 
-    @classmethod
     def _dynamic_theme_from_contents(
-        cls, contents: list[dict[str, Any]]
+        self, contents: list[dict[str, Any]]
     ) -> dict[str, str] | None:
-        error_preview = cls._error_preview_path()
+        error_preview = self._error_preview_path()
         error_preview_path = error_preview.resolve() if error_preview else None
         for content in contents:
-            if content.get("kind") not in cls._THEME_CONTENT_KINDS:
+            if content.get("kind") not in self._THEME_CONTENT_KINDS:
                 continue
             path = content.get("path")
             if not isinstance(path, Path) or not path.is_file():
@@ -949,21 +948,24 @@ class Renderer:
                     continue
             except OSError:
                 continue
-            if theme := cls._preview_theme(path):
+            if theme := self._preview_theme(path):
                 theme["source_path"] = str(path)
                 return theme
         return None
 
-    @classmethod
-    def _error_preview_path(cls) -> Path | None:
-        for filename in cls._ERROR_PREVIEW_IMAGE_NAMES:
-            fallback = cls._RESOURCES_DIR / filename
+    def _error_preview_path(self) -> Path | None:
+        configured = getattr(self.cfg, "error_preview_path", None)
+        if configured:
+            path = Path(configured)
+            if path.is_file():
+                return path
+        for filename in self._ERROR_PREVIEW_IMAGE_NAMES:
+            fallback = self._RESOURCES_DIR / filename
             if fallback.is_file():
                 return fallback
         return None
 
-    @classmethod
-    async def _media_path(cls, content: MediaContent) -> Path | None:
+    async def _media_path(self, content: MediaContent) -> Path | None:
         """返回卡片可展示的本地预览图，视觉媒体失效时使用默认占位图。"""
         if isinstance(content, VideoContent):
             try:
@@ -974,14 +976,14 @@ class Renderer:
 
             if cover and cover.is_file():
                 return cover
-            return cls._error_preview_path()
+            return self._error_preview_path()
 
         try:
             if isinstance(content, (ImageContent, GraphicsContent)):
                 path = await content.get_path()
                 if path.is_file():
                     return path
-                return cls._error_preview_path()
+                return self._error_preview_path()
             if isinstance(content, DynamicContent):
                 # 动态内容若已有 GIF/图片副本，优先用它作为静态卡片封面。
                 if content.gif_path and content.gif_path.is_file():
@@ -999,10 +1001,10 @@ class Renderer:
                     return path
         except (DownloadException, OSError, RuntimeError):
             if isinstance(content, (ImageContent, GraphicsContent, DynamicContent)):
-                return cls._error_preview_path()
+                return self._error_preview_path()
             return None
         if isinstance(content, DynamicContent):
-            return cls._error_preview_path()
+            return self._error_preview_path()
         return None
 
     async def _content_context(self, content: MediaContent) -> dict[str, Any]:

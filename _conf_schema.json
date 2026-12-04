@@ -104,6 +104,20 @@
     "file_types": ["png"],
     "default": []
   },
+  "error_media_image": {
+    "description": "自定义媒体失败占位图",
+    "hint": "上传 PNG 图片替代媒体下载失败时的占位图；恢复默认后使用插件内置图片。",
+    "type": "file",
+    "file_types": ["png"],
+    "default": []
+  },
+  "error_preview_image": {
+    "description": "自定义封面失败占位图",
+    "hint": "上传 PNG 图片替代卡片中媒体封面缺失时的占位图；恢复默认后使用插件内置图片。",
+    "type": "file",
+    "file_types": ["png"],
+    "default": []
+  },
   "card_dynamic_color": {
     "description": "Apple 卡片动态取色",
     "hint": "开启后 Apple 风格卡片会根据首张预览图生成柔和底色；预览图不可用时自动回退默认白底",

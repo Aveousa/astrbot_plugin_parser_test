@@ -163,10 +163,14 @@ class BilibiliParser(BaseParser):
             if response_code != 62002 and "62002" not in str(exc):
                 raise
 
-            placeholder = (
-                Path(__file__).resolve().parents[2]
-                / "resources"
-                / "error_media.png"
+            placeholder = Path(
+                getattr(
+                    self.cfg,
+                    "error_media_path",
+                    Path(__file__).resolve().parents[2]
+                    / "resources"
+                    / "error_media.png",
+                )
             )
             return self.result(
                 title="Bilibili",
