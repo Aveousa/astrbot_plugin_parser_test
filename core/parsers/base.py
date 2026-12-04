@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from typing_extensions import Unpack
 
+from astrbot.api import logger
+
 from ..config import ParserItem, PluginConfig
 from ..constants import ANDROID_HEADER, COMMON_HEADER, IOS_HEADER
 from ..data import (
@@ -227,7 +229,45 @@ class BaseParser:
         Raises:
             ParseException: 解析失败时抛出
         """
-        return await self._handlers[keyword](self, searched)
+        try:
+            return await self._handlers[keyword](self, searched)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # The link was recognized, but the platform could no longer
+            # provide usable work metadata (deleted/private/unavailable work,
+            # expired share page, inaccessible detail API, and equivalent
+            # parser failures).  Return a normal media-only result so every
+            # platform follows the same user-facing failure policy.
+            log_exception = getattr(logger, "exception", None)
+            message = (
+                f"[{self.platform.display_name}] 作品解析失败，发送媒体占位图: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            if callable(log_exception):
+                log_exception(message)
+            else:
+                logger.error(message)
+
+            return self.unavailable_result(url=searched.group(0))
+
+    def unavailable_result(self, *, url: str | None = None) -> ParseResult:
+        """Build the shared media-only result for an unavailable work."""
+        fallback = Path(
+            getattr(
+                self.cfg,
+                "error_media_path",
+                Path(__file__).resolve().parents[1]
+                / "resources"
+                / "error_media.png",
+            )
+        )
+        return self.result(
+            title=self.platform.display_name,
+            url=url,
+            contents=[ImageContent(fallback)],
+            extra={"skip_card": True, "parse_failed": True},
+        )
 
     async def parse_with_redirect(
         self,

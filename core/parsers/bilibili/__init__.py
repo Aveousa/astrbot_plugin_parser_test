@@ -1,5 +1,4 @@
 import asyncio
-from pathlib import Path
 from re import Match
 from typing import ClassVar
 
@@ -163,20 +162,7 @@ class BilibiliParser(BaseParser):
             if response_code != 62002 and "62002" not in str(exc):
                 raise
 
-            placeholder = Path(
-                getattr(
-                    self.cfg,
-                    "error_media_path",
-                    Path(__file__).resolve().parents[2]
-                    / "resources"
-                    / "error_media.png",
-                )
-            )
-            return self.result(
-                title="Bilibili",
-                contents=[ImageContent(placeholder)],
-                extra={"skip_card": True},
-            )
+            return self.unavailable_result()
         # 获取简介
         description = (video_info.desc or "").strip()
         text = f"简介: {description}" if description and description not in {"-", "—", "–"} else None

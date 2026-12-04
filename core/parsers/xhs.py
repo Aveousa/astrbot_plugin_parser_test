@@ -318,6 +318,9 @@ class XHSParser(BaseParser):
                 referer=url,
             )
 
+        if not contents:
+            raise ParseException("小红书作品没有可用的图片或视频资源")
+
         return self.result(
             title=note_data.title,
             author=self.create_author(note_data.user.nickName, note_data.user.avatar),

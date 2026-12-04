@@ -751,6 +751,9 @@ class DouyinParser(BaseParser):
                     )
                 )
 
+        if not contents:
+            raise ParseException("作品没有可用的图片或视频资源")
+
         # 构建作者
         author = self.create_author(
             video_data.author.nickname, video_data.avatar_url, headers=self.ios_headers
