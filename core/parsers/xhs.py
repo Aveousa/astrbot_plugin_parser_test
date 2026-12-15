@@ -4,6 +4,7 @@ import re
 from asyncio import gather, to_thread
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from uuid import uuid4
 
 from msgspec import Struct, convert, field
@@ -143,6 +144,13 @@ class XHSParser(BaseParser):
     async def _parse_common(self, searched: re.Match[str]):
         xhs_domain = "https://www.xiaohongshu.com"
         query, xhs_id = searched.group("query", "xhs_id")
+        # Use the same minimal URL as the browser's canonical share landing
+        # page. Preserve the decoded access token exactly (including '=').
+        params = dict(parse_qsl(query.partition("?")[2], keep_blank_values=True))
+        if params.get("xsec_token") and params.get("xsec_source"):
+            query = f"{xhs_id}?" + urlencode(
+                {key: params[key] for key in ("xsec_token", "xsec_source")}
+            )
 
         try:
             return await self.parse_explore(f"{xhs_domain}/explore/{query}", xhs_id)
@@ -152,11 +160,26 @@ class XHSParser(BaseParser):
             )
             return await self.parse_discovery(f"{xhs_domain}/discovery/item/{query}")
 
-    async def parse_explore(self, url: str, xhs_id: str):
-        async with self.session.get(url, headers=self.headers) as resp:
-            html = await resp.text()
-            logger.debug(f"url: {resp.url} | status: {resp.status}")
+    async def _fetch_note_html(self, url: str, headers: dict[str, str]) -> str:
+        async with self.session.get(
+            url, headers=headers, allow_redirects=True
+        ) as resp:
+            # Never log signed query parameters or mistake an HTTP-200 login
+            # / captcha document for a deleted note.
+            path = urlsplit(str(resp.url)).path
+            logger.debug(f"小红书页面: path={path} | status={resp.status}")
+            if "captcha" in path or path.startswith("/website-login"):
+                raise ParseException("小红书要求安全验证，未取得作品页面")
+            if path == "/login" or path.startswith("/login/"):
+                raise ParseException("小红书返回登录页面，未取得作品数据")
+            if path == "/404" or path.startswith("/404/"):
+                raise ParseException("小红书返回不可访问页面，作品状态或访问条件需检查")
+            if resp.status >= 400:
+                raise ParseException(f"小红书页面请求失败，HTTP {resp.status}")
+            return await resp.text()
 
+    async def parse_explore(self, url: str, xhs_id: str):
+        html = await self._fetch_note_html(url, self.headers)
         json_obj = self._extract_initial_state_json(html)
 
         # ["note"]["noteDetailMap"][xhs_id]["note"]
@@ -249,13 +272,7 @@ class XHSParser(BaseParser):
         )
 
     async def parse_discovery(self, url: str):
-        async with self.session.get(
-            url,
-            headers=self.ios_headers,
-            allow_redirects=True,
-        ) as resp:
-            html = await resp.text()
-
+        html = await self._fetch_note_html(url, self.ios_headers)
         json_obj = self._extract_initial_state_json(html)
         note_data = json_obj.get("noteData")
         if not note_data:
@@ -595,13 +612,42 @@ class XHSParser(BaseParser):
         raise DownloadException("实况作品资源下载失败")
 
     def _extract_initial_state_json(self, html: str) -> dict[str, Any]:
-        pattern = r"window\.__INITIAL_STATE__=(.*?)</script>"
-        matched = re.search(pattern, html)
+        matched = re.search(
+            r"window\.__INITIAL_STATE__\s*=\s*(.*?)</script\s*>",
+            html,
+            re.DOTALL | re.IGNORECASE,
+        )
         if not matched:
-            raise ParseException("小红书分享链接失效或内容已删除")
+            raise ParseException("小红书页面缺少作品初始化数据，可能返回了登录或验证页面")
 
-        json_str = matched.group(1).replace("undefined", "null")
-        return json.loads(json_str)
+        # SSR emits a JS object, including undefined and empty Map/Set values
+        # in unrelated stores. Normalize only these known tokens OUTSIDE JSON
+        # strings. Never eval the page or replace words inside user text/URLs.
+        tokens = re.compile(
+            r'"(?:[^"\\]|\\.)*"'
+            r"|(?<![\w$])(?:undefined|new\s+(?:Map|Set)\s*\(\s*\[\s*\]\s*\))(?![\w$])"
+        )
+
+        def normalize(matched_token: re.Match[str]) -> str:
+            token = matched_token.group(0)
+            if token.startswith('"'):
+                return token
+            if token == "undefined":
+                return "null"
+            return "{}" if re.match(r"new\s+Map\b", token) else "[]"
+
+        json_str = tokens.sub(normalize, matched.group(1)).strip()
+        if json_str.endswith(";"):
+            json_str = json_str[:-1].rstrip()
+        try:
+            state = json.loads(json_str)
+        except json.JSONDecodeError as exc:
+            raise ParseException(
+                f"小红书初始化数据格式不兼容（行 {exc.lineno}，列 {exc.colno}）"
+            ) from exc
+        if not isinstance(state, dict):
+            raise ParseException("小红书初始化数据不是对象")
+        return state
 
 
 class Stream(Struct):
