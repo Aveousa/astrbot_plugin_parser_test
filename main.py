@@ -472,7 +472,7 @@ class ParserPlugin(Star):
         if plain_text and plain_text not in text:
             text = f"{text}\n{plain_text}" if text else plain_text
 
-        # 指定机制：专门@其他bot的消息不解析
+        # 默认跳过仅 @ 他人的消息；开启配置后放行，不区分好友与其他机器人。
         self_id = event.get_self_id()
         mentioned_ids: set[str] = set()
         for seg in chain:
@@ -487,7 +487,11 @@ class ParserPlugin(Star):
             and self_id not in mentioned_ids
         ):
             return
-        if mentioned_ids and self_id not in mentioned_ids:
+        if (
+            mentioned_ids
+            and self_id not in mentioned_ids
+            and not getattr(self.cfg, "parse_when_at_others", False)
+        ):
             return
 
         # 卡片解析：扫描整条消息链，兼容 @ + JSON 卡片等组合消息。

@@ -98,6 +98,26 @@ def test_invalid_values_never_persist(tmp_path, scope, settings):
     assert not cfg.saved
 
 
+def test_other_mentions_switch_is_exposed_and_persisted(tmp_path):
+    async def run():
+        cfg = configuration(tmp_path)
+        backend = AppleMusicBackend(cfg)
+        service = ManagementConfigService(cfg, backend)
+        result = service.describe()
+        assert "parse_when_at_others" in result["groups"]["解析行为"]
+        assert result["global_fields"]["parse_when_at_others"]["default"] is False
+        assert result["global_values"]["parse_when_at_others"] is False
+
+        for enabled in (True, False):
+            await service.save("global", {"parse_when_at_others": enabled}, owner="admin")
+            assert cfg.parse_when_at_others is enabled
+            assert cfg.saved[-1]["parse_when_at_others"] is enabled
+            assert service.describe()["global_values"]["parse_when_at_others"] is enabled
+        await backend.close()
+
+    asyncio.run(run())
+
+
 def test_global_parser_and_wrapper_save_apply_immediately(tmp_path):
     async def run():
         cfg = configuration(tmp_path)

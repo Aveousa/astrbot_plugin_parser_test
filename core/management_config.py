@@ -27,7 +27,7 @@ from .config import save_config_to_completion
 
 
 GLOBAL_GROUPS = {
-    "解析行为": ("arbiter", "require_at_in_group", "debounce_interval", "source_max_size", "source_max_minute"),
+    "解析行为": ("arbiter", "require_at_in_group", "parse_when_at_others", "debounce_interval", "source_max_size", "source_max_minute"),
     "消息发送": ("audio_to_file", "forward_threshold", "compact_forward_non_audio"),
     "卡片与外观": (
         "card_enabled", "card_template", "card_custom_template", "card_custom_font", "custom_logo",

@@ -290,6 +290,7 @@ class PluginConfig(ConfigNode):
 
     arbiter: bool
     require_at_in_group: bool
+    parse_when_at_others: bool
     debounce_interval: int
 
     source_max_size: int
@@ -351,9 +352,9 @@ class PluginConfig(ConfigNode):
 
     def __init__(self, config: AstrBotConfig, context: Context):
         defaults_changed = self._migrate_card_switches(config)
-        # 旧版本配置没有卡片字段时安全补默认值，避免 ConfigNode 对缺失
-        # 字段返回 None 进而改变旧的发送策略。
+        # 旧版本配置安全补默认值，避免 ConfigNode 对缺失字段返回 None。
         defaults = {
+            "parse_when_at_others": False,
             "card_enabled": True,
             "card_template": "apple",
             "card_custom_template": "",

@@ -61,6 +61,17 @@ def config_module(monkeypatch: pytest.MonkeyPatch):
     return importlib.import_module("core.config")
 
 
+def test_configuration_exposes_parse_when_at_others_disabled_by_default():
+    schema = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
+
+    field = schema["parse_when_at_others"]
+    assert field["description"] == "@他人时解析"
+    assert field["type"] == "bool"
+    assert field["default"] is False
+    assert "其他机器人" in field["hint"]
+    assert "群组消息必须 @ 机器人" in field["hint"]
+
+
 def test_configuration_exposes_single_card_switch_and_template_selector():
     schema = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
 
@@ -188,6 +199,8 @@ def test_plugin_config_initialization_migrates_card_switches(
     assert config.card_dynamic_color is False
     assert config.lyrics_show_release_time is True
     assert config.compact_forward_non_audio is False
+    assert config.parse_when_at_others is False
+    assert raw["parse_when_at_others"] is False
     installed_logo = config.plugin_dir / "logo.png"
     installed_logo.parent.mkdir(parents=True, exist_ok=True)
     installed_logo.write_bytes(b"installed logo")

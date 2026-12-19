@@ -28,6 +28,12 @@
     "type": "bool",
     "default": true
   },
+  "parse_when_at_others": {
+    "description": "@他人时解析",
+    "hint": "默认关闭：消息中 @ 了其他账号但未 @ 本机器人时，不触发解析。开启后，允许解析这类消息中的链接或分享卡片；无法区分普通好友与其他机器人，因此 @ 其他机器人时也会放行。此开关不会绕过适用平台的“群组消息必须 @ 机器人”限制，也不影响黑白名单、防抖和仲裁。",
+    "type": "bool",
+    "default": false
+  },
   "debounce_interval": {
     "description": "防抖秒数",
     "type": "int",

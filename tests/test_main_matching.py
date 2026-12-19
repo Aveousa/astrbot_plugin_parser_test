@@ -7,6 +7,8 @@ import types
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from core.data import ParseResult, Platform
 from core.group_parser_config import (
     GroupParserConfigService,
@@ -181,6 +183,63 @@ def test_matched_link_parses_without_reaction():
 
     assert event.reactions == []
     assert calls == ["parse", "send"]
+
+
+@pytest.mark.parametrize("enabled", [None, False, True])
+@pytest.mark.parametrize("mentioned", [[], ["friend"], ["bot"], ["friend", "bot"]])
+@pytest.mark.parametrize("representation", ["at", "plain", "plain_nickname"])
+def test_other_mentions_follow_configuration(enabled, mentioned, representation):
+    main_module = _load_main_module()
+    calls: list[str] = []
+    plugin = _plugin(main_module, calls)
+    if enabled is not None:
+        plugin.cfg.parse_when_at_others = enabled
+    event = _Event(main_module, "https://163cn.tv/AbC_123", calls)
+    if representation == "at":
+        event._chain = [main_module.At(qq=account) for account in mentioned] + event._chain
+    else:
+        prefix = "<@!" if representation == "plain_nickname" else "<@"
+        event._chain.insert(0, main_module.Plain(" ".join(f"{prefix}{account}>" for account in mentioned)))
+
+    asyncio.run(main_module.ParserPlugin.on_message(plugin, event))
+
+    allowed = not mentioned or "bot" in mentioned or enabled is True
+    assert calls == (["parse", "send"] if allowed else [])
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_other_mentions_with_json_card_follow_configuration(enabled, monkeypatch):
+    main_module = _load_main_module()
+    calls: list[str] = []
+    plugin = _plugin(main_module, calls)
+    plugin.cfg.parse_when_at_others = enabled
+    event = _Event(main_module, "", calls)
+    event._chain = [main_module.At(qq="friend"), main_module.Json(data={})]
+    monkeypatch.setattr(main_module, "extract_json_url", lambda data: "https://163cn.tv/AbC_123")
+
+    asyncio.run(main_module.ParserPlugin.on_message(plugin, event))
+
+    assert calls == (["parse", "send"] if enabled else [])
+
+
+@pytest.mark.parametrize("mention_self", [False, True])
+def test_other_mentions_switch_does_not_bypass_required_group_at(mention_self):
+    main_module = _load_main_module()
+    calls: list[str] = []
+    plugin = _plugin(main_module, calls)
+    plugin.cfg.require_at_in_group = True
+    plugin.cfg.parse_when_at_others = True
+    event = _Event(
+        main_module, "https://163cn.tv/AbC_123", calls,
+        umo="test:GroupMessage:1",
+    )
+    event.get_message_type = lambda: main_module.MessageType.GROUP_MESSAGE
+    mentions = ["friend", "bot"] if mention_self else ["friend"]
+    event._chain = [main_module.At(qq=account) for account in mentions] + event._chain
+
+    asyncio.run(main_module.ParserPlugin.on_message(plugin, event))
+
+    assert calls == (["parse", "send"] if mention_self else [])
 
 
 def test_qq_official_group_link_parses_without_at_and_remembers_group():
