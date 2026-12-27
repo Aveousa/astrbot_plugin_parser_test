@@ -250,6 +250,12 @@
             "default": ""
           },
           "cookies": {"description": "Cookies", "type": "text", "default": ""},
+          "prefer_hdr": {
+            "description": "优先下载 HDR 视频",
+            "hint": "用 ffprobe 检查普通视频的片头，优先选择 PQ 或 HLG 原流。未识别到 HDR 或未安装 ffprobe 时按原策略下载。",
+            "type": "bool",
+            "default": true
+          },
           "motion_photo_send_mode": {
             "description": "实况作品发送模式",
             "type": "string",

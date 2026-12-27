@@ -40,6 +40,27 @@ class Video(Struct):
     play_addr_h264: PlayAddr | None = None
     cover: Cover = field(default_factory=Cover)
     duration: int = 0
+    # 分享页经常返回 null；各档位的附加字段不稳定。
+    bit_rate: list[Any] | None = None
+
+    def bitrate_urls(self) -> list[str]:
+        """每档取一个播放地址，优先 CDN，不按编码或码率提前丢弃 HDR。"""
+        result = []
+        for item in self.bit_rate or ():
+            addr = item.get("play_addr") if isinstance(item, dict) else None
+            urls = addr.get("url_list") if isinstance(addr, dict) else None
+            if not isinstance(urls, list) or "bytevc2" in str(addr.get("url_key", "")):
+                continue
+            valid = [
+                u
+                for u in urls
+                if isinstance(u, str) and u.startswith(("https://", "http://"))
+            ]
+            if valid:
+                url = next((u for u in valid if "/aweme/v1/" not in u), valid[0])
+                if url not in result:
+                    result.append(url)
+        return result
 
 
 class Image(Struct):

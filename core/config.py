@@ -209,6 +209,7 @@ class ParserItem(ConfigNode):
     nsfw: str | None
     multi_image_forward: bool | None
     image_file_threshold_mb: int | None
+    prefer_hdr: bool | None
     motion_photo_send_mode: str | None
     show_playlist_cover: bool | None
     show_playlist_url: bool | None

@@ -1,5 +1,7 @@
 import json
 import re
+import shutil
+import subprocess
 from asyncio import create_task, gather, to_thread
 from base64 import b64decode
 from binascii import Error as BinasciiError
@@ -37,6 +39,7 @@ from ..base import (
 
 if TYPE_CHECKING:
     from ...data import ParseResult
+    from .video import VideoData
 
 
 @dataclass(slots=True)
@@ -44,6 +47,53 @@ class ProbedVideo:
     url: str
     size: int
     headers: dict[str, str]
+    hdr: str = ""
+    pixels: int = 0
+
+
+_PROBE_BYTES = 128 * 1024
+
+
+def _probe_hdr(ffprobe: str, prefix: bytes) -> tuple[str, int]:
+    """只读本地 MP4 片头，禁止 ffprobe 自行访问 URL 或外部文件。"""
+    try:
+        result = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "quiet",
+                "-protocol_whitelist",
+                "pipe",
+                "-f",
+                "mov",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height,color_transfer",
+                "-of",
+                "json",
+                "pipe:0",
+            ],
+            input=prefix,
+            stdout=subprocess.PIPE,
+            timeout=3,
+            check=True,
+        )
+        stream = json.loads(result.stdout)["streams"][0]
+        hdr = {"smpte2084": "PQ", "arib-std-b67": "HLG"}.get(stream["color_transfer"])
+        if hdr:
+            return hdr, int(stream["width"]) * int(stream["height"])
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+    ):
+        # moov 在文件末尾、缺色彩信息等情况均按未知处理，不能用 HEVC 推断 HDR。
+        pass
+    return "", 0
 
 
 class DouyinParser(BaseParser):
@@ -726,28 +776,18 @@ class DouyinParser(BaseParser):
             cover_url = video_data.cover_url
             duration = video_data.video.duration if video_data.video else 0
             logger.debug(f"[抖音] 检测到视频内容，时长: {duration}秒")
-            video_headers = self._build_media_headers(url)
-            cover_headers = self._build_image_headers(url)
-            video_url = None
-            if play_token := video_data.play_token:
-                try:
-                    probed = await self.probe_video_url(play_token, url)
-                    video_url = probed.url
-                    video_headers = probed.headers
-                    logger.debug(
-                        f"[抖音] play 端点探测成功，文件大小: {probed.size} 字节"
-                    )
-                except ParseException as e:
-                    logger.warning(f"[抖音] play 端点探测失败，回退 play_addr: {e}")
-            video_url = video_url or video_data.video_url
-            if video_url:
+            candidates = await self._video_candidates(video_data, url)
+            if candidates:
+                source = candidates[0].url
+                if len(candidates) > 1:
+                    source = create_task(self._download_with_fallback(candidates))
                 contents.append(
                     self.create_video_content(
-                        video_url,
+                        source,
                         cover_url,
                         duration,
-                        headers=video_headers,
-                        cover_headers=cover_headers,
+                        headers=candidates[0].headers,
+                        cover_headers=self._build_image_headers(url),
                     )
                 )
 
@@ -1351,41 +1391,114 @@ class DouyinParser(BaseParser):
             return path
         raise DownloadException("实况作品资源下载失败")
 
-    async def probe_video_url(self, video_id: str, referer: str) -> ProbedVideo:
-        probed_by_size: dict[int, ProbedVideo] = {}
-
-        for ratio in self.PLAY_RATIOS:
-            play_url = self._build_play_url(video_id, ratio)
-            headers = self._build_media_headers(referer)
-            headers["Range"] = "bytes=0-1"
-            try:
-                request, via_worker = self._worker_download_request(
-                    play_url,
-                    headers,
-                )
-                async with request as resp:
-                    if resp.status >= 400:
-                        logger.debug(
-                            f"[抖音] ratio={ratio} 探测失败，状态码: {resp.status}"
-                        )
-                        continue
-                    size = self._extract_response_size(resp.headers)
-                    if size <= 0:
-                        logger.debug(f"[抖音] ratio={ratio} 未拿到有效文件大小")
-                        continue
-                    final_url = play_url if via_worker else str(resp.url)
-            except (ClientError, TimeoutError) as e:
-                logger.debug(f"[抖音] ratio={ratio} 探测请求失败: {e}")
-                continue
-
-            probed_by_size.setdefault(
-                size, ProbedVideo(final_url, size, self._build_media_headers(referer))
+    async def _probe_stream(
+        self, url: str, referer: str, inspect_hdr: bool
+    ) -> tuple[ProbedVideo, bytes] | None:
+        headers = self._build_media_headers(referer)
+        limit = _PROBE_BYTES if inspect_hdr else 2
+        try:
+            request, via_worker = self._worker_download_request(
+                url, {**headers, "Range": f"bytes=0-{limit - 1}"}
             )
+            async with request as resp:
+                if resp.status not in (200, 206):
+                    return None
+                size = self._extract_response_size(resp.headers)
+                if size <= 0:
+                    return None
+                candidate = ProbedVideo(
+                    url if via_worker else str(resp.url), size, headers
+                )
+                prefix = bytearray()
+                if inspect_hdr:
+                    # CDN / Worker 可能忽略 Range，不要为了选流下载整个文件。
+                    async for chunk in resp.content.iter_chunked(16384):
+                        prefix.extend(chunk)
+                        if len(prefix) >= limit:
+                            break
+                return candidate, bytes(prefix)
+        except (ClientError, TimeoutError, ValueError) as exc:
+            logger.debug(f"[抖音] 候选视频探测失败: {type(exc).__name__}")
+            return None
 
-        if not probed_by_size:
-            raise ParseException("can't probe play endpoint")
+    async def _video_candidates(
+        self, data: "VideoData", referer: str
+    ) -> list[ProbedVideo]:
+        prefer_hdr = getattr(self.mycfg, "prefer_hdr", None) is not False
+        ffprobe = shutil.which("ffprobe") if prefer_hdr else None
+        token = data.play_token
+        urls = (
+            [self._build_play_url(token, ratio) for ratio in self.PLAY_RATIOS]
+            if token
+            else []
+        )
+        normal_count = len(urls)
+        fallback = data.video_url
+        if ffprobe and data.video:
+            urls.extend(data.video.bitrate_urls()[:6])
+            if fallback:
+                urls.append(fallback)
+        urls = list(dict.fromkeys(urls))
+        normal: list[ProbedVideo] = []
+        hdr: list[ProbedVideo] = []
+        # 不同 ratio 常指向同一份内容。按片头复用探测结果，不能按大小去重。
+        seen: dict[bytes, tuple[str, int]] = {}
+        for start in range(0, len(urls), 2):
+            results = await gather(
+                *(
+                    self._probe_stream(url, referer, bool(ffprobe))
+                    for url in urls[start : start + 2]
+                )
+            )
+            for index, result in enumerate(results, start):
+                if result is None:
+                    continue
+                candidate, prefix = result
+                if index < normal_count:
+                    normal.append(candidate)
+                if ffprobe and prefix:
+                    if prefix not in seen:
+                        seen[prefix] = await to_thread(_probe_hdr, ffprobe, prefix)
+                    candidate.hdr, candidate.pixels = seen[prefix]
+                    if candidate.hdr:
+                        hdr.append(candidate)
 
-        return max(probed_by_size.values(), key=lambda item: item.size)
+        # SDR 或无法确认时，仍使用原来的 play 最大文件，再退回分享页。
+        standard = max(normal, key=lambda item: item.size, default=None)
+        if standard is None and fallback:
+            standard = ProbedVideo(fallback, 0, self._build_media_headers(referer))
+        if not hdr:
+            return [standard] if standard else []
+        hdr.sort(key=lambda item: (item.pixels, item.size), reverse=True)
+        best = hdr[0]
+        logger.info(f"[抖音] 优先选择 {best.hdr} HDR 视频，大小 {best.size} 字节")
+        selected = [best]
+        # 首选可能正好也是原策略选中的地址。保留一个不同的 HDR 镜像，避免重复请求坏节点。
+        mirror = next((item for item in hdr[1:] if item.url != best.url), None)
+        if mirror:
+            selected.append(mirror)
+        if standard and all(c.url != standard.url for c in selected):
+            selected.append(standard)
+        elif len(selected) == 1 and fallback and fallback != best.url:
+            selected.append(
+                ProbedVideo(fallback, 0, self._build_media_headers(referer))
+            )
+        return selected
+
+    async def _download_with_fallback(self, candidates: list[ProbedVideo]) -> Path:
+        for index, candidate in enumerate(candidates):
+            try:
+                return await self.downloader.download_video(
+                    candidate.url,
+                    headers=candidate.headers,
+                    proxy=self.proxy,
+                    worker_proxy_url=self.worker_proxy_url,
+                )
+            except DownloadException:
+                if index == len(candidates) - 1:
+                    raise
+                logger.warning("[抖音] HDR 下载失败，尝试下一个候选地址")
+        raise DownloadException()
 
     @staticmethod
     def _extract_response_size(headers) -> int:
