@@ -659,6 +659,36 @@ def test_douyin_motion_photo_renders_badge_and_save_hint(
     assert renderer_module.Renderer._LIVE_PHOTO_HINT in html
 
 
+@pytest.mark.parametrize("template", ["default", "compact", "apple", "Guizang_card"])
+def test_douyin_hdr_badge_next_to_logo(renderer_module, tmp_path: Path, template: str):
+    config = _Config(tmp_path)
+    config.card_template = template
+    renderer = renderer_module.Renderer(config)
+    renderer._emoji_source = None
+    logos = renderer._RESOURCES_DIR / "logos"
+    for platform, hdr_type, visible in [
+        ("douyin", "PQ", True),
+        ("douyin", "HLG", True),
+        ("douyin", "", False),
+        ("xhs", "PQ", False),
+    ]:
+        result = ParseResult(
+            platform=Platform(platform, platform),
+            title="HDR 测试",
+            extra={"hdr_type": hdr_type} if hdr_type else {},
+        )
+        context = asyncio.run(renderer._result_context(result))
+        html = renderer.render_html(result, context)
+        hdr_uri = (logos / "hdr.png").resolve().as_uri()
+        assert (hdr_uri in html) is visible
+        assert html.count('class="card-badge__hdr"') == int(visible)
+        if visible:
+            badge_row = "masthead" if template == "Guizang_card" else "card-badges"
+            assert html.index(f'class="{badge_row}"') < html.index(hdr_uri)
+            platform_uri = (logos / "douyin.png").resolve().as_uri()
+            assert html.index(hdr_uri) < html.index(platform_uri)
+
+
 def test_live_photo_badge_supports_xhs(renderer_module, tmp_path: Path):
     config = _Config(tmp_path)
     config.card_template = "default"

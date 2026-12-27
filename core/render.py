@@ -1202,6 +1202,11 @@ class Renderer:
             "playlist_tracks": playlist_tracks,
             "has_live_photo": has_live_photo,
             "has_live_stream": has_live_stream,
+            "hdr_uri": (
+                self._file_uri(self._RESOURCES_DIR / "logos" / "hdr.png")
+                if platform_name == "douyin" and result.extra.get("hdr_type") in ("PQ", "HLG")
+                else None
+            ),
             "live_stream_uri": (
                 self._file_uri(self._RESOURCES_DIR / self._LIVE_STREAM_ICON_NAME)
                 if has_live_stream

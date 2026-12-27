@@ -16,6 +16,7 @@ from core.parsers.douyin.video import Author, PlayAddr, Video, VideoData
 def make_parser():
     parser = DouyinParser.__new__(DouyinParser)
     parser.mycfg = SimpleNamespace(prefer_hdr=True)
+    parser.headers = {}
     parser.ios_headers = {"Cookie": "test=private"}
     parser.PLAY_RATIOS = ("1080p", "720p")
     return parser
@@ -177,6 +178,41 @@ def test_no_hdr_keeps_original_size_order(monkeypatch):
     )
     selected = asyncio.run(parser._video_candidates(make_video(), "page"))
     assert [c.url for c in selected] == ["big"]
+
+
+@pytest.mark.parametrize("hdr_type", ["PQ", "HLG", ""])
+def test_parse_video_sets_badge_and_logs_once(monkeypatch, hdr_type):
+    parser = make_parser()
+    data = make_video()
+    data.video.cover.url_list = ["cover"]
+    page = {"videoInfoRes": {"item_list": [msgspec.to_builtins(data)]}}
+    state = json.dumps({"loaderData": {"video_(id)/page": page}})
+    response = SimpleNamespace(
+        status=200,
+        text=AsyncMock(return_value=f"window._ROUTER_DATA = {state}</script>"),
+    )
+    request = AsyncMock()
+    request.__aenter__.return_value = response
+    parser.ensure_ttwid = AsyncMock()
+    parser._sync_headers_for_url = lambda _: {}
+    parser._worker_download_request = lambda *a, **kw: (request, True)
+    parser._video_candidates = AsyncMock(
+        return_value=[ProbedVideo("media", 12345, {}, hdr_type)]
+    )
+    parser.downloader = SimpleNamespace(
+        download_video=lambda *a, **kw: Path("video.mp4"),
+        download_img=lambda *a, **kw: Path("cover.jpg"),
+    )
+    messages = []
+    monkeypatch.setattr(douyin.logger, "info", messages.append)
+    result = asyncio.run(
+        parser.parse_video("https://www.iesdouyin.com/share/video/7723919158684994867/")
+    )
+    assert result.extra.get("hdr_type", "") == hdr_type
+    logs = [msg for msg in messages if "HDR" in msg]
+    assert len(logs) == int(bool(hdr_type))
+    if hdr_type:
+        assert "7723919158684994867" in logs[0] and hdr_type in logs[0]
 
 
 def test_download_failure_uses_original_stream():

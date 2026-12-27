@@ -755,6 +755,7 @@ class DouyinParser(BaseParser):
         contents = []
         send_groups: list[SendGroup] = []
         send_contents = []
+        extra = self._motion_photo_extra(video_data.images, self.motion_photo_send_mode)
 
         # 添加图片内容
         if video_data.images:
@@ -778,7 +779,14 @@ class DouyinParser(BaseParser):
             logger.debug(f"[抖音] 检测到视频内容，时长: {duration}秒")
             candidates = await self._video_candidates(video_data, url)
             if candidates:
-                source = candidates[0].url
+                selected = candidates[0]
+                if selected.hdr:
+                    extra["hdr_type"] = selected.hdr
+                    logger.info(
+                        f"[抖音] 解析到 HDR 视频：作品 ID={aweme_id}，"
+                        f"类型={selected.hdr}，大小={selected.size} 字节"
+                    )
+                source = selected.url
                 if len(candidates) > 1:
                     source = create_task(self._download_with_fallback(candidates))
                 contents.append(
@@ -820,10 +828,7 @@ class DouyinParser(BaseParser):
             comment_count=engagement.comments,
             favorite_count=engagement.favorites,
             share_count=engagement.shares,
-            extra=self._motion_photo_extra(
-                video_data.images,
-                self.motion_photo_send_mode,
-            ),
+            extra=extra,
         )
 
     @staticmethod
@@ -1471,7 +1476,6 @@ class DouyinParser(BaseParser):
             return [standard] if standard else []
         hdr.sort(key=lambda item: (item.pixels, item.size), reverse=True)
         best = hdr[0]
-        logger.info(f"[抖音] 优先选择 {best.hdr} HDR 视频，大小 {best.size} 字节")
         selected = [best]
         # 首选可能正好也是原策略选中的地址。保留一个不同的 HDR 镜像，避免重复请求坏节点。
         mirror = next((item for item in hdr[1:] if item.url != best.url), None)
