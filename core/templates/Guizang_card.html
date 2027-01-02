@@ -113,7 +113,6 @@
     }
     .masthead__glyph > span { transform: rotate(45deg); }
     .masthead__series {
-      margin-left: auto;
       color: var(--dim);
       font-weight: 600;
       letter-spacing: .17em;
@@ -307,7 +306,6 @@
   <div class="masthead">
     <div class="masthead__signature"><span class="masthead__glyph" aria-hidden="true"><span>↗</span></span><span>虚质解离器</span></div>
     <div class="masthead__series">{% if is_music %}SOUND &amp; CULTURE{% else %}MEDIA &amp; CULTURE{% endif %}<br>VISUAL EDITION</div>
-    {% if card.hdr_uri %}<img class="card-badge__hdr" src="{{ card.hdr_uri }}" alt="HDR">{% endif %}
   </div>
   <header class="card-header">
     {% if author and author.avatar_uri %}
@@ -322,8 +320,9 @@
       {% if author %}<div class="author-name">{{ author.name|emoji }}</div>{% else %}<div class="author-name">{{ platform.display_name|emoji }}</div>{% endif %}
       <div class="byline"><span>{{ platform.display_name|emoji }}</span>{% if card.datetime %}<span class="byline__dot">·</span><time class="byline__time">{{ card.datetime }}</time>{% endif %}</div>
     </div>
-    {% if platform.logo_uri or card.live_photo_uri or card.live_stream_uri %}
+    {% if platform.logo_uri or card.live_photo_uri or card.live_stream_uri or card.hdr_uri %}
     <div class="card-badges">
+      {% if card.hdr_uri %}<img class="card-badge__hdr" src="{{ card.hdr_uri }}" alt="HDR">{% endif %}
       {% if card.live_stream_uri %}<img class="card-badge__stream" src="{{ card.live_stream_uri }}" alt="直播间">{% endif %}
       {% if card.live_photo_uri %}<img class="card-badge__live" src="{{ card.live_photo_uri }}" alt="实况图">{% endif %}
       {% if platform.logo_uri %}<img class="card-badge__platform{% if is_music %} card-badge__platform--{{ platform.name }}{% endif %}" src="{{ platform.logo_uri }}" alt="{{ platform.display_name }}">{% endif %}

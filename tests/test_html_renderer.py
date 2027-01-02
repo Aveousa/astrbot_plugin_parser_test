@@ -683,10 +683,9 @@ def test_douyin_hdr_badge_next_to_logo(renderer_module, tmp_path: Path, template
         assert (hdr_uri in html) is visible
         assert html.count('class="card-badge__hdr"') == int(visible)
         if visible:
-            badge_row = "masthead" if template == "Guizang_card" else "card-badges"
-            assert html.index(f'class="{badge_row}"') < html.index(hdr_uri)
+            badges = html.split('class="card-badges"', 1)[1].split('</div>', 1)[0]
             platform_uri = (logos / "douyin.png").resolve().as_uri()
-            assert html.index(hdr_uri) < html.index(platform_uri)
+            assert badges.index(hdr_uri) < badges.index(platform_uri)
 
 
 def test_live_photo_badge_supports_xhs(renderer_module, tmp_path: Path):
