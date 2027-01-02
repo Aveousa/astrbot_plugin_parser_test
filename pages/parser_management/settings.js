@@ -313,7 +313,6 @@
     for (const parser of data.parsers) {
       const panel = element("details", "panel config-panel parser-config-panel");
       panel.dataset.parser = parser.key;
-      panel.open = parser.key === "bilibili";
       const summary = element("summary", "config-parser-heading");
       summary.append(element("h3", "", parser.label), element("span", "panel-note", parser.configured ? "已配置 · 展开设置" : "未配置 · 不会自动启用"));
       panel.append(summary);

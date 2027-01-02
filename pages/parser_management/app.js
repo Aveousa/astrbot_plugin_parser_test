@@ -146,6 +146,11 @@
   }
   function setView(view, { updateHash = true, focus = false } = {}) {
     const selected = Object.hasOwn(viewTitles, view) ? view : "overview";
+    if (selected === "music" && $("music").hidden) {
+      document.querySelectorAll("#parser-configuration-list details[open]").forEach(panel => {
+        panel.open = false;
+      });
+    }
     document.querySelectorAll("[data-view]").forEach((panel) => {
       panel.hidden = panel.dataset.view !== selected;
     });

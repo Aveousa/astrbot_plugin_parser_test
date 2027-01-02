@@ -56,9 +56,6 @@ html[data-page-style="glisse"] body {
   background: radial-gradient(ellipse 85% 55% at 76% 12%, var(--wash), transparent), var(--bg);
   background-attachment: fixed;
 }
-html[data-page-style="glisse"] :is(body, button, textarea, input, select, .lg-tab, .lg-tab-copy) {
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-}
 html[data-page-style="glisse"] .sidebar {
   /* The lens draws copies of its labels beyond the controls while dragging. */
   overflow-x: clip;

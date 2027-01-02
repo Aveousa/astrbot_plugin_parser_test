@@ -1191,7 +1191,7 @@ select.custom-select-native {
   .custom-select-option { min-height: 42px; }
 }
 
-/* The hosted display font applies equally to classic and soft styles. */
+/* All page styles share the same display font, including Glisse lens labels. */
 @font-face {
   font-family: "Cang Er Fei Bai";
   src: url("https://wuwa.denia.work/fonts/CangErFeiBaiW02-2.ttf") format("truetype");
@@ -1205,7 +1205,8 @@ button,
 input,
 textarea,
 select,
-.custom-select-option {
+.custom-select-option,
+html[data-page-style="glisse"] :is(.lg-tab, .lg-tab-copy) {
   font-family: "Cang Er Fei Bai", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 

@@ -181,11 +181,15 @@ window.addEventListener('message', event => {
 def check_glisse(page, frame, output):
     page.set_default_timeout(6000)
     page.route("https://**/*", lambda route: route.abort())
+    classic_font = frame.locator("body").evaluate("el => getComputedStyle(el).fontFamily")
+    assert "Cang Er Fei Bai" in classic_font
     frame.locator(".topbar-tools .custom-select-trigger").click()
     frame.locator(".custom-select-option").filter(has_text="Glisse").click()
     nav = frame.locator(".glisse-nav")
     nav.locator("a").first.wait_for()
     assert nav.locator("a").count() == 3
+    for selector in ("body", ".lg-tab-text", ".lg-tab-copy", "#refresh", "#group-search", ".custom-select-trigger"):
+        assert frame.locator(selector).first.evaluate("el => getComputedStyle(el).fontFamily") == classic_font, selector
     assert frame.locator(".nav-list").is_hidden()
     modes = frame.locator(".glisse-appearance [role=radio]")
     assert modes.count() == 3
@@ -213,6 +217,17 @@ def check_glisse(page, frame, output):
         nav.locator(f'a[href="#{view}"]').click()
         frame.locator(f'#{view}').wait_for()
         nav.locator(f'a[href="#{view}"][aria-current="page"]').wait_for()
+        if view == "music":
+            panels = frame.locator("#parser-configuration-list details")
+            bilibili = frame.locator("details[data-parser='bilibili'] > summary")
+            panels.first.wait_for()
+            assert panels.evaluate_all("items => items.every(item => !item.open)")
+            bilibili.click()
+            assert frame.locator("details[data-parser='bilibili'][open]").count() == 1
+            nav.locator('a[href="#overview"]').click()
+            frame.locator('[data-open-view="music"]').first.click()
+            assert panels.evaluate_all("items => items.every(item => !item.open)")
+            html.evaluate("() => window.scrollTo({top: 0, behavior: 'instant'})")
         if view == "overview":
             continue
         for width in (1200, 390, 320):
