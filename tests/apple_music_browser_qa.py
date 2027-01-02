@@ -72,6 +72,10 @@ window.addEventListener('message', event => {
  window.qaRequests.push(endpoint);
  let data;
  if (endpoint === 'status') data = {...state,operation:job};
+ else if (endpoint === 'daily-stats') data = {date:'2027-01-02',timezone:'Asia/Shanghai',updated_at:'12:30:00',reset_in_ms:41400000,total:36,groups:[
+  {platform_id:'Napcat_V5',group_id:'90001',count:23},
+  {platform_id:'Lagrange',group_id:'90002',count:10},
+  {platform_id:'QQBot',group_id:'openid-A',count:3}]};
  else if (endpoint === 'operation') data = job;
  else if (endpoint === 'group-settings' || endpoint === 'group-settings-refresh') {
   if (window.qaFailNextGroupRead) {window.qaFailNextGroupRead=false;send({kind:'response',requestId:message.requestId,ok:false,error:'模拟群列表读取失败，请重试'});return;}
@@ -259,6 +263,9 @@ def run(output: Path):
             assert frame.locator("[data-platform-status='applemusic'] small").inner_text() == "未登录"
             assert frame.locator("[data-view-link='overview']").is_visible()
             assert frame.locator("[data-view='overview']").is_visible()
+            frame.locator("#daily-rows th").filter(has_text="解析测试群").wait_for(timeout=5000)
+            assert frame.locator("#daily-total").inner_text() == "36"
+            assert frame.locator("#daily-rows td:last-child").all_text_contents() == ["23", "10", "3"]
             assert frame.locator("[data-view='music']").is_hidden()
             assert frame.locator("[data-view='groups']").is_hidden()
             assert frame.locator(".platform-status-bar").is_hidden()

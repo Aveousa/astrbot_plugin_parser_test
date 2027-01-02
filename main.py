@@ -20,6 +20,7 @@ from .core.apple_music_web import AppleMusicWeb
 from .core.cache import cache_dir_scope, create_parse_cache_dir
 from .core.clean import CacheCleaner
 from .core.config import PluginConfig
+from .core.daily_stats import DailyParseStats
 from .core.debounce import Debouncer
 from .core.download import Downloader
 from .core.group_parser_config import (
@@ -99,6 +100,8 @@ class ParserPlugin(Star):
             config_lock=self.apple_music_backend.config_write_lock,
         )
         self.apple_music_web.group_parser_config = self.group_parser_config
+        self.daily_stats = DailyParseStats(self.cfg.data_dir, self.cfg.timezone)
+        self.apple_music_web.daily_stats = self.daily_stats
         self._parser_users = {}
         self._retired_parsers = set()
         self._parser_cleanup_tasks = set()
@@ -548,7 +551,7 @@ class ParserPlugin(Star):
             self._parser_users = users = {}
         users[parser] = users.get(parser, 0) + 1
         try:
-            await self._parse_and_send(event, parser, keyword, searched, umo)
+            await self._parse_and_send(event, parser, keyword, searched, umo, platform_id, group_id)
         finally:
             users[parser] -= 1
             if not users[parser]:
@@ -557,7 +560,7 @@ class ParserPlugin(Star):
                     self._retired_parsers.discard(parser)
                     self._close_retired_parser(parser)
 
-    async def _parse_and_send(self, event, parser, keyword, searched, umo):
+    async def _parse_and_send(self, event, parser, keyword, searched, umo, platform_id, group_id):
         # 仲裁机制
         if getattr(self.cfg, "arbiter", True) and isinstance(event, AiocqhttpMessageEvent) and not event.is_private_chat():
             raw = event.message_obj.raw_message
@@ -611,6 +614,13 @@ class ParserPlugin(Star):
             if self.debouncer.hit_resource(umo, resource_id):
                 logger.warning(f"[资源防抖] 资源 {resource_id} 在防抖时间内，跳过发送")
                 return
+
+            # 通过两层防抖后，每份解析结果只计一次，与媒体数量和发送结果无关。
+            if group_id and getattr(self, "daily_stats", None) is not None:
+                try:
+                    await self.daily_stats.record(str(platform_id), group_id)
+                except Exception as exc:
+                    logger.warning(f"[解析统计] 写入失败，继续发送: {type(exc).__name__}")
 
             # 发送
             await self.sender.send_parse_result(event, parse_res)

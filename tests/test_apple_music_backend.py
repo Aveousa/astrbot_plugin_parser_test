@@ -636,8 +636,16 @@ def test_web_apis_require_auth_nonce_json_and_cleanup_only_own_routes(tmp_path, 
             if not route.endswith("/logo")
         )
         assert (await routes["status"]())[1]["status_code"] == 401
+        assert (await routes["daily-stats"]())[1]["status_code"] == 401
         assert (await routes["login"]())[1]["status_code"] == 401
         request.username = "admin"
+        from datetime import UTC
+        from core.daily_stats import DailyParseStats
+        page.daily_stats = DailyParseStats(tmp_path, UTC)
+        await page.daily_stats.record("bot", "123")
+        payload, options = await routes["daily-stats"]()
+        assert payload["data"]["total"] == 1
+        assert options["headers"]["Cache-Control"] == "no-store"
         assert (await routes["login"]())[1]["status_code"] == 403
         body["nonce"] = page.nonce("someone-else")
         assert (await routes["login"]())[1]["status_code"] == 403

@@ -173,6 +173,33 @@ def _set_group_policy(plugin, *, enabled=None, disabled=None):
         plugin.cfg._data["group_parser_settings"] = disabled
 
 
+def test_daily_stats_counts_only_accepted_group_parses(tmp_path):
+    from datetime import UTC
+
+    main_module = _load_main_module()
+    calls = []
+    plugin = _plugin(main_module, calls)
+    plugin.daily_stats = main_module.DailyParseStats(tmp_path, UTC)
+
+    async def run():
+        for umo, link_hit, resource_hit in [
+            ("test:FriendMessage:1", False, False),
+            ("test:GroupMessage:10_987", True, False),
+            ("test:GroupMessage:10_987", False, True),
+            ("test:GroupMessage:10_987", False, False),
+            ("test:GroupMessage:11_987", False, False),
+        ]:
+            plugin.debouncer = _Debouncer(link_hit, resource_hit)
+            event = _Event(main_module, "https://163cn.tv/AbC_123", calls, umo=umo)
+            await plugin.on_message(event)
+        stats = await plugin.daily_stats.snapshot()
+        assert stats["total"] == 2
+        assert stats["groups"] == [{"platform_id": "test", "group_id": "987", "count": 2}]
+        assert calls.count("send") == 3
+
+    asyncio.run(run())
+
+
 def test_matched_link_parses_without_reaction():
     main_module = _load_main_module()
     calls: list[str] = []

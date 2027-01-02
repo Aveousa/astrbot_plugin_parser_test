@@ -158,6 +158,8 @@
         panel.focus({ preventScroll: true });
       }
     }
+    if (selected === "overview") void loadDailyStats();
+    else clearTimeout(dailyTimer);
     if (selected === "groups" && !groupDirty && !groupLoading) void loadGroupSettings();
   }
   function initializeNavigation() {
@@ -261,6 +263,70 @@
     controls();
   }
   const musicLabels = { netease: "网易云音乐", qqmusic: "QQ 音乐", kugou: "酷狗音乐" };
+
+  let dailyTimer = null;
+  let dailyLoading = false;
+  let dailySnapshot = null;
+  let statsReady = false;
+
+  function renderDailyGroups() {
+    if (!dailySnapshot) return;
+    const known = new Map((groupSnapshot?.groups || []).map(group => [groupKey(group), group]));
+    const rows = dailySnapshot.groups.map(item => {
+      const group = known.get(groupKey(item));
+      const row = document.createElement("tr");
+      const label = document.createElement("th");
+      label.scope = "row";
+      const name = group?.remark || group?.name;
+      label.textContent = name || item.group_id;
+      if (name && name !== item.group_id) {
+        const id = document.createElement("small");
+        id.textContent = item.group_id;
+        label.append(id);
+      }
+      const instance = document.createElement("td");
+      instance.textContent = item.platform_id;
+      const count = document.createElement("td");
+      count.textContent = item.count.toLocaleString("zh-CN");
+      row.append(label, instance, count);
+      return row;
+    });
+    $("daily-rows").replaceChildren(...rows);
+    $("daily-scroll").hidden = !rows.length;
+    $("daily-empty").hidden = Boolean(rows.length);
+    $("daily-empty").textContent = "今天还没有成功解析的群聊链接";
+  }
+
+  async function loadDailyStats() {
+    clearTimeout(dailyTimer);
+    if (!statsReady || dailyLoading || $("overview").hidden || document.hidden) return;
+    dailyLoading = true;
+    let delay = 30000;
+    try {
+      const data = await bridge.apiGet("apple-music/daily-stats");
+      if (!Array.isArray(data?.groups) || !Number.isInteger(data.total)) throw new Error();
+      if (dailySnapshot?.date !== data.date || dailySnapshot.total !== data.total) {
+        dailySnapshot = data;
+        $("daily-total").textContent = data.total.toLocaleString("zh-CN");
+        renderDailyGroups();
+      }
+      const zone = data.timezone === "Asia/Shanghai" ? "北京时间" : data.timezone;
+      $("daily-range").textContent = `${zone} · 每天 00:00 重置`;
+      $("daily-update").textContent = `${data.groups.length} 个群聊 · ${data.updated_at} 更新`;
+      if (Number.isFinite(data.reset_in_ms)) delay = Math.min(delay, Math.max(100, data.reset_in_ms + 50));
+    } catch (_) {
+      dailySnapshot = null;
+      $("daily-total").textContent = "—";
+      $("daily-scroll").hidden = true;
+      $("daily-rows").replaceChildren();
+      $("daily-empty").hidden = false;
+      $("daily-empty").textContent = "暂时无法读取统计，请稍后刷新";
+      $("daily-update").textContent = "稍后自动重试";
+    } finally {
+      dailyLoading = false;
+      if (!$("overview").hidden && !document.hidden) dailyTimer = setTimeout(loadDailyStats, delay);
+    }
+  }
 
   function groupKey(group) {
     return String(group.platform_id) + ":" + String(group.group_id);
@@ -565,6 +631,7 @@
       const merged = { ...data, groups: [...fresh, ...retained] };
       shouldRenderGroups = shouldRenderGroups || discardDraft || JSON.stringify(merged) !== JSON.stringify(groupSnapshot);
       groupSnapshot = merged;
+      renderDailyGroups();
       groupDraft = cloneGroupSettings(merged.groups);
       if (preserveDraft) pending.forEach((draft, key) => {
         if (groupDraft.has(key)) groupDraft.set(key, draft);
@@ -1233,6 +1300,7 @@
     controls();
     // The Logo may have changed in AstrBot's plugin configuration while this page stayed open.
     void loadPluginLogo();
+    void loadDailyStats();
     try {
       const data = await bridge.apiGet("apple-music/status");
       render(data);
@@ -1301,6 +1369,7 @@
     }
   });
   document.addEventListener("visibilitychange", () => {
+    void loadDailyStats();
     if (document.visibilityState === "visible" && bridge && !groupDirty && !groupLoading
       && $("groups")?.hidden === false) {
       void loadGroupSettings();
@@ -1388,7 +1457,11 @@
     return;
   }
   const readyTimeout = setTimeout(() => notice("尚未连接后台页面桥接，请从支持 Plugin Pages 的 AstrBot 后台打开此页。", true), 8000);
-  bridge.ready().then(() => { clearTimeout(readyTimeout); refresh(); });
+  bridge.ready().then(() => {
+    clearTimeout(readyTimeout);
+    statsReady = true;
+    refresh();
+  });
 })();
 
 // Keep native selects as the single source of truth for the existing settings logic.

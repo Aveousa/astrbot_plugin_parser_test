@@ -19,6 +19,7 @@ class AppleMusicWeb:
         self.backend = backend
         self.plugin_name = plugin_name
         self.group_parser_config = None
+        self.daily_stats = None
         self.config_service = None
         self._secret = secrets.token_bytes(32)
         self._task: asyncio.Task | None = None
@@ -188,6 +189,16 @@ class AppleMusicWeb:
             async with self.backend.config_write_lock:
                 return response(self.config_service.describe())
 
+        async def get_daily_stats():
+            if not authenticated_owner():
+                return response(message="需要 AstrBot 后台登录", status_code=401)
+            if self.closed or self.daily_stats is None:
+                return response(message="统计服务未就绪", status_code=503)
+            try:
+                return response(await self.daily_stats.snapshot())
+            except Exception:
+                return response(message="暂时无法读取今日解析统计", status_code=503)
+
         async def get_group_settings():
             owner = authenticated_owner()
             if not owner:
@@ -283,6 +294,7 @@ class AppleMusicWeb:
             ("status", get_status, ["GET"]),
             ("operation", get_operation, ["GET"]),
             ("configuration", get_configuration, ["GET"]),
+            ("daily-stats", get_daily_stats, ["GET"]),
             ("group-settings", get_group_settings, ["GET"]),
             ("group-settings-refresh", get_group_settings_force_refresh, ["GET"]),
         ]

@@ -33,6 +33,23 @@
       <section id="overview" class="view-panel" data-view="overview" aria-labelledby="page-title">
         <section class="hero" aria-label="插件管理总览"><div class="hero-copy"><p class="eyebrow">PARSER CONTROL CENTER</p><h1 id="page-title">链接解析，<br><em>由你掌控。</em></h1><p class="hero-description">统一查看插件运行情况，并分别管理主要设置、各平台解析器与群聊策略。</p><div class="hero-actions"><a class="hero-link" href="#music" data-open-view="music">解析器管理 <span aria-hidden="true">↘</span></a><a class="hero-link muted-link" href="#groups" data-open-view="groups">群聊配置 <span aria-hidden="true">↘</span></a></div></div><div class="hero-art" aria-hidden="true"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="music-note">⌘</div><div class="art-caption">PARSER<br>CONTROL<br>CENTER</div></div></section>
         <section class="summary-row" aria-label="插件状态摘要"><article class="summary-card summary-primary"><div class="summary-label">全局解析器</div><div class="summary-value" id="parser-summary">正在读取…</div><div class="summary-meta">按插件配置启用</div><span class="summary-icon" aria-hidden="true">⌁</span></article><article class="summary-card"><div class="summary-label">机器人群聊</div><div class="summary-value" id="group-summary">待读取</div><div class="summary-meta">可逐群调整解析器</div><span class="summary-icon" aria-hidden="true">▦</span></article><article class="summary-card"><div class="summary-label">音乐后端</div><div class="summary-value" id="wrapper-state">等待连接</div><div class="summary-meta">可选 Apple Music wrapper</div><span class="summary-icon" aria-hidden="true">♫</span></article></section>
+        <section class="daily-stats panel" aria-labelledby="daily-title">
+          <div class="daily-summary">
+            <h2 id="daily-title">今日群聊解析</h2>
+            <p class="daily-total"><strong id="daily-total">—</strong> 条链接</p>
+            <p id="daily-range">每天 00:00 重置</p>
+            <p id="daily-update" role="status">正在读取统计…</p>
+          </div>
+          <div class="daily-breakdown">
+            <p id="daily-empty">正在读取群聊明细…</p>
+            <div id="daily-scroll" tabindex="0" role="region" aria-label="各群解析明细" hidden>
+              <table>
+                <thead><tr><th scope="col">群聊</th><th scope="col">机器人实例</th><th scope="col">链接数</th></tr></thead>
+                <tbody id="daily-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
         <section class="overview-shortcuts" aria-label="管理入口"><a class="overview-card" href="#music" data-open-view="music"><span class="overview-card-icon" aria-hidden="true">♫</span><span><strong>解析器管理</strong><small>主要配置、Apple Music wrapper 与各解析器</small></span><span class="overview-arrow" aria-hidden="true">↗</span></a><a class="overview-card" href="#groups" data-open-view="groups"><span class="overview-card-icon" aria-hidden="true">▦</span><span><strong>群聊配置</strong><small>查看已加入群聊并设置逐群解析器启用状态</small></span><span class="overview-arrow" aria-hidden="true">↗</span></a></section>
         <section id="cache" class="section-block" aria-labelledby="cache-title"><div class="section-heading"><div><p class="section-kicker">STORAGE</p><h2 id="cache-title">缓存空间</h2></div><p>生成的音频、卡片和临时文件都在这里。</p></div><div class="cache-panel panel"><div class="cache-size"><span class="cache-label">当前占用</span><strong id="cache-size">—</strong><span id="cache-files" class="cache-files">正在读取文件数…</span></div><div class="cache-meter"><span id="cache-meter-fill"></span></div><div class="cache-actions"><p>清理不会影响 wrapper 登录状态，只会移除插件缓存文件。</p><button id="clear-cache" type="button" class="danger-button" disabled><span class="clear-cache-label">一键清理缓存</span> <span aria-hidden="true">⌫</span></button></div></div><div id="cache-configuration" class="panel config-panel"></div></section>
       </section>
