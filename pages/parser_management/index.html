@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./style-refined.css">
   <script src="/api/plugin/page/bridge-sdk.js"></script>
   <link rel="stylesheet" href="./settings.css">
+  <link rel="stylesheet" href="./glisse.css">
   <script src="./app.js" defer></script>
   <script src="./settings.js" defer></script>
 </head>
@@ -26,7 +27,7 @@
       <div class="sidebar-foot"><span class="status-dot"></span><span>Plugin Pages</span><span class="sidebar-version">v1</span></div>
     </header>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="topbar"><div class="breadcrumb"><span>AstrBot</span><span class="crumb-separator">/</span><strong id="view-title">总览</strong></div><div class="topbar-tools"><div class="style-picker"><span>风格</span><select id="page-style" name="page-style" aria-label="管理页风格"><option value="classic">经典版</option><option value="soft">柔粉薰衣草</option></select></div><button id="refresh" type="button" class="icon-button" aria-label="刷新状态" title="刷新状态"><span aria-hidden="true">↻</span><span class="refresh-label">刷新</span></button></div></div>
+      <div class="topbar"><div class="breadcrumb"><span>AstrBot</span><span class="crumb-separator">/</span><strong id="view-title">总览</strong></div><div class="topbar-tools"><div class="style-picker"><span>风格</span><select id="page-style" name="page-style" aria-label="管理页风格"><option value="classic">经典版</option><option value="soft">柔粉薰衣草</option><option value="glisse">Glisse · 琉璃蓝</option></select></div><button id="refresh" type="button" class="icon-button" aria-label="刷新状态" title="刷新状态"><span aria-hidden="true">↻</span><span class="refresh-label">刷新</span></button></div></div>
       <section class="platform-status-bar" aria-label="平台账号与 Cookie 状态"><div class="platform-status-heading"><strong>平台状态</strong><span>本地凭据</span></div><ul id="platform-status-list" aria-live="polite"><li data-platform-status="douyin" data-available="false"><span class="platform-light" aria-hidden="true"></span><span><strong>抖音</strong><small>正在读取…</small></span></li><li data-platform-status="bilibili" data-available="false"><span class="platform-light" aria-hidden="true"></span><span><strong>Bilibili</strong><small>正在读取…</small></span></li><li data-platform-status="qqmusic" data-available="false"><span class="platform-light" aria-hidden="true"></span><span><strong>QQ 音乐</strong><small>正在读取…</small></span></li><li data-platform-status="kugou" data-available="false"><span class="platform-light" aria-hidden="true"></span><span><strong>酷狗音乐</strong><small>正在读取…</small></span></li><li data-platform-status="applemusic" data-available="false"><span class="platform-light" aria-hidden="true"></span><span><strong>Apple Music</strong><small>正在读取…</small></span></li></ul></section>
       <div id="notice" class="notice" role="status" aria-live="polite"><span class="notice-dot" aria-hidden="true"></span><span class="notice-text">正在连接 AstrBot 后台…</span></div>
 

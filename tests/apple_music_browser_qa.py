@@ -178,7 +178,73 @@ window.addEventListener('message', event => {
 </script></body></html>"""
 
 
-def run(output: Path):
+def check_glisse(page, frame, output):
+    page.set_default_timeout(6000)
+    page.route("https://**/*", lambda route: route.abort())
+    frame.locator(".topbar-tools .custom-select-trigger").click()
+    frame.locator(".custom-select-option").filter(has_text="Glisse").click()
+    nav = frame.locator(".glisse-nav")
+    nav.locator("a").first.wait_for()
+    assert nav.locator("a").count() == 3
+    assert frame.locator(".nav-list").is_hidden()
+    modes = frame.locator(".glisse-appearance [role=radio]")
+    assert modes.count() == 3
+    assert modes.nth(2).get_attribute("aria-checked") == "true"
+    html = frame.locator("html")
+    assert html.evaluate("el => getComputedStyle(el).getPropertyValue('--accent').trim()") == "#89ABE3"
+    frame.locator("#daily-rows th").first.wait_for()
+    for i, theme in enumerate(("light", "dark")):
+        modes.nth(i).click()
+        frame.locator(f'html[data-theme="{theme}"]').wait_for()
+        for width, height in [(1200, 1040), (390, 900), (320, 760), (640, 780)]:
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_timeout(300)
+            if width in (1200, 390):
+                page.screenshot(path=output / f"glisse-{theme}-{width}.png")
+            assert html.evaluate("el => el.scrollWidth <= innerWidth"), (width, theme)
+    modes.nth(2).click()
+    assert frame.locator("#page-theme").input_value() == "auto"
+    html.evaluate("el => el.dataset.theme = 'dark'")
+    page.wait_for_timeout(100)
+    assert html.get_attribute("data-theme") == "dark"
+    html.evaluate("el => el.dataset.theme = 'light'")
+    page.set_viewport_size({"width": 1200, "height": 980})
+    for view in ("music", "groups", "overview"):
+        nav.locator(f'a[href="#{view}"]').click()
+        frame.locator(f'#{view}').wait_for()
+        nav.locator(f'a[href="#{view}"][aria-current="page"]').wait_for()
+        if view == "overview":
+            continue
+        for width in (1200, 390, 320):
+            page.set_viewport_size({"width": width, "height": 980})
+            page.wait_for_timeout(300)
+            page.screenshot(path=output / f"glisse-{view}-{width}.png")
+            assert html.evaluate("el => el.scrollWidth <= innerWidth"), (width, view)
+    frame.locator('[data-open-view="groups"]').first.click()
+    frame.locator("#group-list .group-card").first.wait_for()
+    frame.locator("#group-search").fill("90001")
+    draft = frame.locator(".group-card .group-remark-field input").first
+    draft.fill("琉璃蓝草稿")
+    frame.locator("#group-dirty-indicator").wait_for()
+    frame.locator("#page-style").select_option("soft")
+    frame.locator(".nav-list").wait_for()
+    assert frame.locator("#group-search").input_value() == "90001"
+    assert draft.input_value() == "琉璃蓝草稿"
+    frame.locator("#page-style").select_option("glisse")
+    assert draft.input_value() == "琉璃蓝草稿"
+    assert not page.evaluate("qaGroupBodies.length")
+    frame.locator("#discard-group-settings").click()
+    nav.locator('a[href="#overview"]').click()
+    page.reload()
+    nav.locator('a[href="#overview"]').wait_for()
+    assert frame.locator("#page-style").input_value() == "glisse"
+    assert frame.locator("#page-theme").input_value() == "auto"
+    frame.locator("#page-style").select_option("classic")
+    frame.locator(".nav-list").wait_for()
+    assert frame.locator("#theme-switch").is_visible()
+
+
+def run(output: Path, glisse_only=False):
     import astrbot
     import sys
     sys.path.insert(0, str(ROOT))
@@ -214,11 +280,11 @@ def run(output: Path):
                 data, content_type = bridge.read_bytes(), "application/javascript"
             elif self.path.startswith("/page/"):
                 name = self.path.removeprefix("/page/")
-                if name not in ("index.html", "style.css", "style-refined.css", "app.js", "settings.js", "settings.css"):
+                if name not in ("index.html", "style.css", "style-refined.css", "app.js", "settings.js", "settings.css", "glisse.css", "glisse.js", "glisse-links.webp"):
                     self.send_error(404)
                     return
                 data = (ROOT / "pages" / "parser_management" / name).read_bytes()
-                content_type = {"html": "text/html; charset=utf-8", "css": "text/css", "js": "application/javascript"}[name.rsplit(".", 1)[-1]]
+                content_type = {"html": "text/html; charset=utf-8", "css": "text/css", "js": "application/javascript", "webp": "image/webp"}[name.rsplit(".", 1)[-1]]
             else:
                 self.send_error(404)
                 return
@@ -270,6 +336,12 @@ def run(output: Path):
             assert frame.locator("[data-view='groups']").is_hidden()
             assert frame.locator(".platform-status-bar").is_hidden()
 
+            if glisse_only:
+                check_glisse(page, frame, output)
+                assert not errors, errors
+                print("Glisse controls, themes, responsive layouts, persisted style: OK")
+                browser.close()
+                return
             assert frame.locator("html").get_attribute("data-page-style") == "classic"
             classic_accent = frame.locator("html").evaluate(
                 "el => getComputedStyle(el).getPropertyValue('--accent').trim()"
@@ -709,4 +781,6 @@ def run(output: Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
-    run(parser.parse_args().output.resolve())
+    parser.add_argument("--glisse-only", action="store_true")
+    args = parser.parse_args()
+    run(args.output.resolve(), glisse_only=args.glisse_only)

@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "scripts": {
+    "build:glisse": "node tools/build-glisse.mjs"
+  },
+  "dependencies": {
+    "glisse": "^1.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

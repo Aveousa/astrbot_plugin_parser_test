@@ -56,9 +56,18 @@
     ["standard", "标准音质 · 128 kbps"],
   ];
 
+  const pageStyles = new Set(["classic", "soft", "glisse"]);
   function applyPageStyle(style, persist = true) {
-    const selected = style === "soft" ? "soft" : "classic";
+    const selected = pageStyles.has(style) ? style : "classic";
     document.documentElement.dataset.pageStyle = selected;
+    // Keep the original navigation and theme inputs usable even if the optional bundle fails.
+    if (selected === "glisse" && !$("glisse-bundle")) {
+      const script = document.createElement("script");
+      script.id = "glisse-bundle";
+      script.src = "./glisse.js";
+      script.onerror = () => script.remove();
+      document.head.append(script);
+    }
     const selector = $("page-style");
     if (selector && selector.value !== selected) selector.value = selected;
     if (!persist) return;
@@ -72,7 +81,7 @@
     let selected = "classic";
     try {
       const saved = window.localStorage.getItem(pageStyleStorageKey);
-      if (saved === "classic" || saved === "soft") selected = saved;
+      if (pageStyles.has(saved)) selected = saved;
     } catch (_) {
       // Private browsing policies may block storage; the default remains usable.
     }
